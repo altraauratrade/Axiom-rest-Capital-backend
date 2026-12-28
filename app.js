@@ -5,7 +5,7 @@ const mongoose = require('mongoose');
 require('dotenv').config();
 const session = require('express-session');
 const connectFlash = require('connect-flash');
-const connectMongo = require('connect-mongo');
+const MongoStore = require('connect-mongo');
 const cors = require('cors');
 const cookieParser = require('cookie-parser');
 const { requireAuth, requireAdmin, checkUser } = require('./utils/authMiddleware');
@@ -59,7 +59,16 @@ app.use(express.static('public'));
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 
-const MongoStore = connectMongo(session);
+const MONGODB_URI = String(process.env.MONGODB_URI || '').trim();
+if (!MONGODB_URI) {
+  console.error('FATAL: MONGODB_URI is not set. On Render, add it under Environment → Environment Variables.');
+  process.exit(1);
+}
+if (!/^mongodb(\+srv)?:\/\//i.test(MONGODB_URI)) {
+  console.error('FATAL: MONGODB_URI must start with mongodb:// or mongodb+srv://. Current value starts with:', MONGODB_URI.slice(0, 30));
+  process.exit(1);
+}
+
 app.set('trust proxy', 1);
 app.use(session({
   name: 'connect.sid',
@@ -73,7 +82,11 @@ app.use(session({
     maxAge: 24 * 60 * 60 * 1000,
     path: '/'
   },
-  store: new MongoStore({ mongooseConnection: mongoose.connection })
+  // connect-mongo v5+ API (mongoUrl). Do NOT use the old v3 mongooseConnection API.
+  store: MongoStore.create({
+    mongoUrl: MONGODB_URI,
+    ttl: 24 * 60 * 60
+  })
 }));
 
 app.use(connectFlash());
@@ -88,11 +101,6 @@ app.use('/', require('./routes/index.route'));
 app.use('/auth', require('./routes/auth.route'));
 app.use('/user', requireAuth, require('./routes/user.route'));
 app.use('/admin', requireAuth, requireAdmin, require('./routes/admin.route'));
-
-const { startFeatureLifecycle } = require('./services/featureLifecycle.service');
-const { startMarketPriceRefresh } = require('./services/marketPrice.service');
-startFeatureLifecycle();
-startMarketPriceRefresh();
 
 app.use((req, res, next) => next(createHttpError.NotFound()));
 
@@ -112,12 +120,30 @@ app.use((error, req, res, next) => {
   });
 });
 
-const PORT = process.env.PORT || 3000;
-mongoose.connect(process.env.MONGODB_URI)
+const PORT = Number(process.env.PORT) || 3000;
+
+mongoose
+  .connect(MONGODB_URI)
   .then(() => {
     console.log('Database connected');
-    app.listen(PORT, () => console.log('Backend listening on http://127.0.0.1:' + PORT));
+
+    // Start background jobs ONLY after MongoDB is connected
+    // (starting them earlier causes "buffering timed out" errors)
+    const { startFeatureLifecycle } = require('./services/featureLifecycle.service');
+    const { startMarketPriceRefresh } = require('./services/marketPrice.service');
+    startFeatureLifecycle();
+    startMarketPriceRefresh();
+
+    // Bind 0.0.0.0 so Render's port scanner can detect the open port
+    app.listen(PORT, '0.0.0.0', () => {
+      console.log('Backend listening on http://0.0.0.0:' + PORT);
+    });
   })
-  .catch(err => console.log(err.message));
+  .catch((err) => {
+    console.error('MongoDB connection failed:', err.message);
+    console.error('Check that MONGODB_URI is set correctly on Render (Environment Variables).');
+    console.error('Use the mongodb+srv:// form from Atlas (Connect → Drivers), not the long host:port seed list.');
+    process.exit(1);
+  });
 
 module.exports = app;
