@@ -23,16 +23,11 @@ const isProduction = String(process.env.NODE_ENV || '').toLowerCase() === 'produ
 const allowedOrigins = [
   normalizeOrigin(process.env.FRONTEND_URL),
   normalizeOrigin(process.env.BRAND_WEBSITE_URL),
-  'https://legend-capital-markets.com',
-  'https://www.legend-capital-markets.com',
-  'https://apexassetshereroi.com',
-  'https://www.apexassetshereroi.com',
+  'https://axiom-crest-capital.onrender.com',
   'http://127.0.0.1:5500',
   'http://localhost:5500',
   'http://127.0.0.1:3000',
   'http://localhost:3000',
-  'http://127.0.0.1:8080',
-  'http://localhost:8080',
   'http://127.0.0.1:5501',
   'http://localhost:5501'
 ].filter(Boolean);
