@@ -131,8 +131,8 @@ mongoose
 
     // Bind 0.0.0.0 so Render's port scanner can detect the open port
     app.listen(PORT, '0.0.0.0', () => {
-      // console.log('Backend listening on http://0.0.0.0:' + PORT);
-      console.log('Backend listening on http://127.0.0.1:' + PORT);
+      console.log('Backend listening on http://0.0.0.0:' + PORT);
+      // console.log('Backend listening on http://127.0.0.1:' + PORT);
     });
   })
   .catch((err) => {
