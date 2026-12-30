@@ -14,10 +14,21 @@ const BRAND_LOGO_URL = process.env.BRAND_LOGO_URL || `${String(process.env.FRONT
 const ACCOUNT_TYPES = new Set(['Binary Option Trading', 'Forex Trading', 'Stock Trading', 'CryptoCurrency Investment', 'NFT Trading']);
 const EMAIL_RE = /^\S+@\S+\.\S+$/;
 
-function frontendUrl() {
-  const configured = String(process.env.FRONTEND_URL || '').trim().replace(/\/$/, '');
-  if (!configured) throw new Error('FRONTEND_URL must be set');
-  return configured;
+function frontendUrl(req) {
+  const configured = String(process.env.FRONTEND_URL || process.env.BRAND_WEBSITE_URL || '').trim().replace(/\/$/, '');
+  if (configured) return configured;
+  try {
+    if (req && typeof req.get === 'function') {
+      const origin = req.get('origin');
+      if (origin) return String(origin).replace(/\/$/, '');
+      const host = req.get('host');
+      if (host) {
+        const proto = (req.secure || String(req.headers['x-forwarded-proto'] || '').includes('https')) ? 'https' : 'http';
+        return proto + '://' + host;
+      }
+    }
+  } catch (_) {}
+  return '';
 }
 
 function cookieOptions(remember) {
@@ -280,7 +291,7 @@ router.post('/login', async (req, res, next) => {
       message: 'Login successful',
       token,
       user: safeUser(user),
-      redirect: (Boolean(user.isAdmin) || String(user.role||'').toUpperCase()==='ADMIN' || String(user.email||'').toLowerCase()===String(process.env.ADMIN_EMAIL||'').toLowerCase()) ? frontendUrl() + '/admin/manageusers.html' : frontendUrl() + '/user/dashboard.html'
+      redirect: (Boolean(user.isAdmin) || String(user.role||'').toUpperCase()==='ADMIN' || String(user.email||'').toLowerCase()===String(process.env.ADMIN_EMAIL||'').toLowerCase()) ? '/admin/manageusers.html' : '/user/dashboard.html'
     });
   } catch (error) {
     return next(error);

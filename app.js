@@ -70,6 +70,11 @@ app.use(cors({
 
 app.use(cookieParser());
 app.use(express.static('public'));
+
+app.get('/api/health', (req, res) => {
+  res.json({ ok: true, service: 'axiom-api', time: new Date().toISOString() });
+});
+
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 
