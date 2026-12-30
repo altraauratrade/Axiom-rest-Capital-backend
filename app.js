@@ -23,6 +23,7 @@ const isProduction = String(process.env.NODE_ENV || '').toLowerCase() === 'produ
 const allowedOrigins = [
   normalizeOrigin(process.env.FRONTEND_URL),
   normalizeOrigin(process.env.BRAND_WEBSITE_URL),
+  normalizeOrigin(process.env.CORS_ORIGIN),
   'https://axiom-crest-capital.onrender.com',
   'http://127.0.0.1:5500',
   'http://localhost:5500',
@@ -32,15 +33,33 @@ const allowedOrigins = [
   'http://localhost:5501'
 ].filter(Boolean);
 
+// Support comma-separated FRONTEND_URL / CORS_ORIGIN lists
+String(process.env.FRONTEND_URL || '')
+  .split(',')
+  .concat(String(process.env.CORS_ORIGIN || '').split(','))
+  .map((s) => normalizeOrigin(s))
+  .filter(Boolean)
+  .forEach((o) => {
+    if (!allowedOrigins.includes(o)) allowedOrigins.push(o);
+  });
+
 const allowedSet = new Set(allowedOrigins);
 
 app.use(cors({
   origin: function (origin, callback) {
+    // Same-origin / server-to-server / mobile webviews
     if (!origin) return callback(null, true);
     const normalized = normalizeOrigin(origin);
     if (allowedSet.has(normalized)) {
       return callback(null, true);
     }
+    // Allow any *.onrender.com frontend while you finalize FRONTEND_URL
+    try {
+      const host = new URL(normalized).hostname;
+      if (host.endsWith('.onrender.com')) {
+        return callback(null, true);
+      }
+    } catch (_) {}
     console.warn('CORS blocked origin:', origin, 'allowed:', [...allowedSet]);
     return callback(new Error('Not allowed by CORS'));
   },
@@ -131,8 +150,8 @@ mongoose
 
     // Bind 0.0.0.0 so Render's port scanner can detect the open port
     app.listen(PORT, '0.0.0.0', () => {
-      console.log('Backend listening on http://0.0.0.0:' + PORT);
-      // console.log('Backend listening on http://127.0.0.1:' + PORT);
+      // console.log('Backend listening on http://0.0.0.0:' + PORT);
+      console.log('Backend listening on http://127.0.0.1:' + PORT);
     });
   })
   .catch((err) => {
@@ -143,3 +162,4 @@ mongoose
   });
 
 module.exports = app;
+
