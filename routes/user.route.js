@@ -2609,7 +2609,14 @@ router.get('/dashboard/feature/assets', async (req,res)=>{
 /* ---------------- USER: active payment methods + deposit draft ---------------- */
 router.get('/dashboard/feature/payment-methods', async (req, res) => {
   try {
-    const methods = await PaymentMethod.find({ status: 'active' }).sort({ sort_order: 1, createdAt: 1 }).lean();
+    const purpose = String(req.query.purpose || '').toLowerCase();
+    const filter = { status: 'active' };
+    let methods = await PaymentMethod.find(filter).sort({ sort_order: 1, createdAt: 1 }).lean();
+    if (purpose === 'withdraw' || purpose === 'withdrawal') {
+      methods = methods.filter((m) => m.for_withdrawal !== false);
+    } else if (purpose === 'deposit') {
+      methods = methods.filter((m) => m.for_deposit !== false);
+    }
     return res.json({ success: true, methods });
   } catch (e) {
     return res.status(500).json({ success: false, message: e.message || 'Failed to load payment methods' });

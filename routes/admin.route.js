@@ -4314,6 +4314,10 @@ router.post('/dashboard/feature/payment-methods', uploadPaymentMethod.fields([
       icon_class: String(b.icon_class || '').trim(),
       color: String(b.color || '#ffffff').trim(),
       bg: String(b.bg || '').trim(),
+      for_deposit: b.for_deposit === false || b.for_deposit === 'false' || b.for_deposit === '0' ? false : true,
+      for_withdrawal: b.for_withdrawal === false || b.for_withdrawal === 'false' || b.for_withdrawal === '0' ? false : true,
+      method_kind: ['crypto', 'bank', 'other'].includes(String(b.method_kind || '').toLowerCase()) ? String(b.method_kind).toLowerCase() : (String(b.name || '').toLowerCase().includes('bank') ? 'bank' : 'crypto'),
+      fee_percent: featureNum(b.fee_percent, 0),
     });
     return res.json({ success: true, message: 'Payment method created', method: doc });
   } catch (e) {
@@ -4345,6 +4349,10 @@ router.put('/dashboard/feature/payment-methods/:id', uploadPaymentMethod.fields(
     if (b.color != null) doc.color = String(b.color).trim();
     if (b.bg != null) doc.bg = String(b.bg).trim();
     if (b.status != null) doc.status = String(b.status).toLowerCase() === 'inactive' ? 'inactive' : 'active';
+    if (b.for_deposit != null) doc.for_deposit = !(b.for_deposit === false || b.for_deposit === 'false' || b.for_deposit === '0');
+    if (b.for_withdrawal != null) doc.for_withdrawal = !(b.for_withdrawal === false || b.for_withdrawal === 'false' || b.for_withdrawal === '0');
+    if (b.method_kind != null) doc.method_kind = ['crypto', 'bank', 'other'].includes(String(b.method_kind).toLowerCase()) ? String(b.method_kind).toLowerCase() : doc.method_kind;
+    if (b.fee_percent != null) doc.fee_percent = featureNum(b.fee_percent, doc.fee_percent || 0);
     if (b.logo_url != null && String(b.logo_url).trim()) doc.logo_url = String(b.logo_url).trim();
     if (b.qr_image_url != null && String(b.qr_image_url).trim()) doc.qr_image_url = String(b.qr_image_url).trim();
     const logoFile = req.files && req.files.logo && req.files.logo[0];
@@ -4356,6 +4364,34 @@ router.put('/dashboard/feature/payment-methods/:id', uploadPaymentMethod.fields(
   } catch (e) {
     console.error('update payment method', e);
     return res.status(500).json({ success: false, message: e.message || 'Could not update payment method' });
+  }
+});
+
+router.post('/dashboard/feature/payment-methods/:id/toggle-withdrawal', async (req, res) => {
+  try {
+    const doc = await FeaturePaymentMethod.findById(req.params.id);
+    if (!doc) return res.status(404).json({ success: false, message: 'Payment method not found' });
+    if (req.body && typeof req.body.for_withdrawal === 'boolean') doc.for_withdrawal = req.body.for_withdrawal;
+    else if (req.body && (req.body.for_withdrawal === 'true' || req.body.for_withdrawal === 'false')) doc.for_withdrawal = req.body.for_withdrawal === 'true';
+    else doc.for_withdrawal = !doc.for_withdrawal;
+    await doc.save();
+    return res.json({ success: true, message: 'Withdrawal visibility updated', method: doc });
+  } catch (e) {
+    return res.status(500).json({ success: false, message: e.message || 'Could not update' });
+  }
+});
+
+router.post('/dashboard/feature/payment-methods/:id/toggle-deposit', async (req, res) => {
+  try {
+    const doc = await FeaturePaymentMethod.findById(req.params.id);
+    if (!doc) return res.status(404).json({ success: false, message: 'Payment method not found' });
+    if (req.body && typeof req.body.for_deposit === 'boolean') doc.for_deposit = req.body.for_deposit;
+    else if (req.body && (req.body.for_deposit === 'true' || req.body.for_deposit === 'false')) doc.for_deposit = req.body.for_deposit === 'true';
+    else doc.for_deposit = !doc.for_deposit;
+    await doc.save();
+    return res.json({ success: true, message: 'Deposit visibility updated', method: doc });
+  } catch (e) {
+    return res.status(500).json({ success: false, message: e.message || 'Could not update' });
   }
 });
 

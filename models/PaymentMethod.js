@@ -11,6 +11,12 @@ const paymentMethodSchema = new mongoose.Schema({
   min_amount: { type: Number, default: 10 },
   qr_image_url: { type: String, default: '' },
   status: { type: String, enum: ['active', 'inactive'], default: 'active', index: true },
+  // Page toggles (independent of overall status)
+  for_deposit: { type: Boolean, default: true },
+  for_withdrawal: { type: Boolean, default: true },
+  method_kind: { type: String, enum: ['crypto', 'bank', 'other'], default: 'crypto' },
+  fee_percent: { type: Number, default: 0, min: 0 },
+
   sort_order: { type: Number, default: 0 },
   icon_class: { type: String, default: '' },
   color: { type: String, default: '#ffffff' },
