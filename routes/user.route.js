@@ -698,9 +698,108 @@ router.get('/dashboard/loans/apply', (req, res) => {
 
 router.post('/dashboard/loans/store', async (req, res) => {
   try {
+    const LoanModel = typeof FeatureLoan !== 'undefined' ? FeatureLoan : require('../models/Loan');
+    const PlanModel = typeof FeatureLoanPlan !== 'undefined' ? FeatureLoanPlan : require('../models/LoanPlan');
+    const user = await User.findById(req.user._id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    const b = req.body || {};
+    const amount = Number(b.amount);
+    const duration_months = Math.floor(Number(b.duration || b.duration_months || 0));
+    const facility = String(b.facility || b.credit_facility || '').trim();
+    const purpose = String(b.purpose || '').trim();
+    let monthly_income = Number(b.income || b.monthly_income || 0);
+    if (!Number.isFinite(monthly_income) || monthly_income <= 0) {
+      // income may be a range label e.g. "2000-5000"
+      const raw = String(b.income || b.monthly_income || '');
+      const nums = raw.match(/\d+/g);
+      if (nums && nums.length) {
+        monthly_income = Number(nums[0]);
+      }
+    }
+
+    if (!Number.isFinite(amount) || amount < 1000) {
+      return res.status(422).json({
+        success: false,
+        message: 'Enter a valid loan amount (minimum $1,000).'
+      });
+    }
+    if (!Number.isFinite(duration_months) || duration_months < 1) {
+      return res.status(422).json({
+        success: false,
+        message: 'Select a valid loan duration.'
+      });
+    }
+    if (!facility) {
+      return res.status(422).json({
+        success: false,
+        message: 'Select a credit facility type.'
+      });
+    }
+    if (!purpose || purpose.length < 10) {
+      return res.status(422).json({
+        success: false,
+        message: 'Please provide a detailed purpose (at least 10 characters).'
+      });
+    }
+
+    // Optional: attach an active admin plan if one matches amount range
+    let plan = null;
+    try {
+      plan = await PlanModel.findOne({
+        is_active: true,
+        status: 'Active',
+        min_amount: { $lte: amount },
+        max_amount: { $gte: amount }
+      }).sort({ min_amount: 1 });
+      if (!plan) {
+        plan = await PlanModel.findOne({ is_active: true, status: 'Active' }).sort({ createdAt: 1 });
+      }
+    } catch (_) {
+      plan = null;
+    }
+
+    const interest_rate = plan ? Number(plan.interest_rate || 0) : 0;
+    const processing_fee = plan ? Number(plan.processing_fee || 0) : 0;
+    const interest_type = plan ? (plan.interest_type || 'Simple') : 'Simple';
+    const interest_total =
+      interest_type === 'Compound'
+        ? amount * (Math.pow(1 + interest_rate / 100 / 12, duration_months) - 1)
+        : (amount * interest_rate * duration_months) / (100 * 12);
+    const total_repayable = amount + interest_total + processing_fee;
+
+    const doc = await LoanModel.create({
+      user_id: user._id,
+      plan_id: plan ? plan._id : undefined,
+      amount,
+      approved_amount: 0,
+      duration_months,
+      purpose: facility ? `[${facility}] ${purpose}` : purpose,
+      facility,
+      monthly_income: Number.isFinite(monthly_income) ? monthly_income : 0,
+      interest_rate,
+      interest_type,
+      processing_fee,
+      total_repayable,
+      total_repaid: 0,
+      status: 'pending',
+      applied_at: new Date()
+    });
+
+    return res.json({
+      success: true,
+      message: 'Loan application submitted successfully. We will review it within 24–48 hours.',
+      loan: doc,
+      redirect: `${frontendUrl()}/user/viewloan.html`
+    });
   } catch (error) {
-    console.error(error);
-    return res.status(500).json({ error: error.message || 'Server error' });
+    console.error('loans/store error:', error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || 'Could not submit loan application'
+    });
   }
 });
 
@@ -2609,14 +2708,7 @@ router.get('/dashboard/feature/assets', async (req,res)=>{
 /* ---------------- USER: active payment methods + deposit draft ---------------- */
 router.get('/dashboard/feature/payment-methods', async (req, res) => {
   try {
-    const purpose = String(req.query.purpose || '').toLowerCase();
-    const filter = { status: 'active' };
-    let methods = await PaymentMethod.find(filter).sort({ sort_order: 1, createdAt: 1 }).lean();
-    if (purpose === 'withdraw' || purpose === 'withdrawal') {
-      methods = methods.filter((m) => m.for_withdrawal !== false);
-    } else if (purpose === 'deposit') {
-      methods = methods.filter((m) => m.for_deposit !== false);
-    }
+    const methods = await PaymentMethod.find({ status: 'active' }).sort({ sort_order: 1, createdAt: 1 }).lean();
     return res.json({ success: true, methods });
   } catch (e) {
     return res.status(500).json({ success: false, message: e.message || 'Failed to load payment methods' });

@@ -12,7 +12,8 @@ const scheduleItem = new mongoose.Schema({
 
 const schema = new mongoose.Schema({
   user_id: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-  plan_id: { type: mongoose.Schema.Types.ObjectId, ref: 'LoanPlan', required: true, index: true },
+  plan_id: { type: mongoose.Schema.Types.ObjectId, ref: 'LoanPlan', required: false, index: true },
+  facility: { type: String, default: '', trim: true },
   amount: { type: Number, default: 0 },
   approved_amount: { type: Number, default: 0 },
   duration_months: { type: Number, default: 1 },
