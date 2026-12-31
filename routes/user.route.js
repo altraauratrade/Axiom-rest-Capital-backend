@@ -93,7 +93,9 @@ const verifyStorage = new CloudinaryStorage({
 });
 const uploadFields = multer({ storage: verifyStorage, limits: { fileSize: 5 * 1024 * 1024 } }).fields([
   { name: 'idcardFront', maxCount: 1 },
-  { name: 'idcardBack', maxCount: 1 }
+  { name: 'idcardBack', maxCount: 1 },
+  { name: 'frontimg', maxCount: 1 },
+  { name: 'backimg', maxCount: 1 }
 ]);
 
 // Deposit payment proof
@@ -327,17 +329,58 @@ router.post('/dashboard/verifyaccount', uploadFields, async (req, res) => {
     if (currentStatus === 'verified') return res.status(409).json({ success: false, message: 'Your account is already verified.' });
     if (currentStatus === 'pending') return res.status(409).json({ success: false, message: 'Your KYC application is already under review.' });
 
-    const front = req.files?.idcardFront?.[0];
-    const back = req.files?.idcardBack?.[0];
+    // Accept Venius + Axiom field names (idcardFront/idcardBack or frontimg/backimg)
+    const front =
+      (req.files && req.files.idcardFront && req.files.idcardFront[0]) ||
+      (req.files && req.files.frontimg && req.files.frontimg[0]) ||
+      null;
+    const back =
+      (req.files && req.files.idcardBack && req.files.idcardBack[0]) ||
+      (req.files && req.files.backimg && req.files.backimg[0]) ||
+      null;
     const frontUrl = cloudUrl(front);
     const backUrl = cloudUrl(back);
-    if (!frontUrl || !backUrl) return res.status(422).json({ success: false, message: 'Both front and back document images are required.' });
+    if (!frontUrl || !backUrl) {
+      return res.status(422).json({ success: false, message: 'Both front and back document images are required.' });
+    }
+
+    const body = req.body || {};
+    const documentType = String(
+      body.document_type || body.documentType || body.type || ''
+    ).trim();
+    if (!documentType) {
+      return res.status(422).json({ success: false, message: 'Select a document type.' });
+    }
 
     const data = {};
     setModelField(Verify, data, ['user_id', 'user', 'userId', 'owner'], user._id);
-    setModelField(Verify, data, ['document_type', 'documentType', 'type'], String(req.body.document_type || '').trim());
+    setModelField(Verify, data, ['document_type', 'documentType', 'type'], documentType);
     setModelField(Verify, data, ['frontimg', 'idcardFront', 'front_image', 'frontImage'], frontUrl);
     setModelField(Verify, data, ['backimg', 'idcardBack', 'back_image', 'backImage'], backUrl);
+    // Keep both naming styles on the record
+    data.frontimg = frontUrl;
+    data.backimg = backUrl;
+    data.idcardFront = frontUrl;
+    data.idcardBack = backUrl;
+    // Personal details from form
+    data.full_name = String(body.full_name || body.name || body.fullname || '').trim();
+    data.phone_number = String(body.phone_number || body.phone || '').trim();
+    data.dob = String(body.dob || body.date_of_birth || '').trim();
+    data.social_media = String(body.social_media || body.social || '').trim();
+    data.address = String(body.address || '').trim();
+    data.city = String(body.city || '').trim();
+    data.state = String(body.state || body.province || '').trim();
+    data.country = String(body.country || '').trim();
+    data.message = [
+      data.full_name && `Name: ${data.full_name}`,
+      data.phone_number && `Phone: ${data.phone_number}`,
+      data.dob && `DOB: ${data.dob}`,
+      data.address && `Address: ${data.address}`,
+      data.city && `City: ${data.city}`,
+      data.state && `State: ${data.state}`,
+      data.country && `Country: ${data.country}`,
+      data.social_media && `Social: ${data.social_media}`,
+    ].filter(Boolean).join(' | ');
     setModelField(Verify, data, ['status'], 'pending');
     setModelField(Verify, data, ['submittedAt', 'submitted_at'], new Date());
     const application = await Verify.create(data);
